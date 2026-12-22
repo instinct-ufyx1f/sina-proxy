@@ -44,7 +44,9 @@ http.createServer(async (req, res) => {
     const isPlaylist = /mpegurl|vnd\.apple/i.test(ct) || buf.slice(0,7).toString() === '#EXTM3U';
     res.writeHead(r.status, { 'content-type': isPlaylist ? 'application/vnd.apple.mpegurl' : ct, 'access-control-allow-origin':'*', 'cache-control': r.ok ? 'public, max-age=60' : 'no-store' });
     if (isPlaylist) {
-      const self = (process.env.PROXY_SELF || ('http://localhost:' + PORT)) + '/p?u=';
+      const host = req.headers['x-forwarded-host'] || req.headers.host || ('localhost:' + PORT);
+      const proto = (req.headers['x-forwarded-proto'] || 'https');
+      const self = (process.env.PROXY_SELF || (proto + '://' + host)) + '/p?u=';
       const isPl = (u) => /\.m3u8|\.mpd(\?|$)/i.test(u);
       let s = buf.toString('utf8');
       s = s.replace(/URI="([^"]+)"/g, (m,p)=>{
