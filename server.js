@@ -44,9 +44,17 @@ http.createServer(async (req, res) => {
     const isPlaylist = /mpegurl|vnd\.apple/i.test(ct) || buf.slice(0,7).toString() === '#EXTM3U';
     res.writeHead(r.status, { 'content-type': isPlaylist ? 'application/vnd.apple.mpegurl' : ct, 'access-control-allow-origin':'*', 'cache-control': r.ok ? 'public, max-age=60' : 'no-store' });
     if (isPlaylist) {
+      const self = (process.env.PROXY_SELF || ('http://localhost:' + PORT)) + '/p?u=';
+      const isPl = (u) => /\.m3u8|\.mpd(\?|$)/i.test(u);
       let s = buf.toString('utf8');
-      s = s.replace(/URI="([^"]+)"/g, (m,p)=>{ try { return 'URI="'+new URL(p,t).toString()+'"'; } catch(e){ return m; } });
-      s = s.split('\n').map(line=>{ const x=line.trim(); if(!x||x.startsWith('#')) return line; try { return new URL(x,t).toString(); } catch(e){ return line; } }).join('\n');
+      s = s.replace(/URI="([^"]+)"/g, (m,p)=>{
+        try { const a = new URL(p,t).toString(); return 'URI="' + (isPl(a) ? self + encodeURIComponent(a) : a) + '"'; } catch(e){ return m; }
+      });
+      s = s.split('\n').map(line=>{
+        const x = line.trim();
+        if (!x || x.startsWith('#')) return line;
+        try { const a = new URL(x,t).toString(); return isPl(a) ? self + encodeURIComponent(a) : a; } catch(e){ return line; }
+      }).join('\n');
       return res.end(s);
     }
     res.end(buf);
