@@ -3,7 +3,7 @@ const { URL } = require('url');
 
 const PORT = process.env.PORT || 10000;
 const ALLOW = ['embed.vidrift.net','vidrift.net','vidfast.vc','saltmeadow.link','hakunayamata.com','okcdn.ru','ok.ru'];
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 function allowed(h){ h=String(h||'').toLowerCase(); return ALLOW.some(a=> h===a || h.endsWith('.'+a)); }
 
@@ -20,7 +20,25 @@ http.createServer(async (req, res) => {
   let origin = 'https://embed.vidrift.net';
   try { origin = new URL(ref).origin; } catch(e){}
   try {
-    const r = await fetch(t.toString(), { headers: { 'User-Agent': UA, 'Accept':'*/*', 'Accept-Language':'en-US,en;q=0.9,ar;q=0.8', 'Referer': ref, 'Origin': origin }, redirect:'follow' });
+    const isDoc = !/\.(m3u8|mpd|m4s|ts|mp4|key|png|jpg)(\?|$)/i.test(t.pathname) && !/\/api\//.test(t.pathname);
+    const hdrs = {
+      'User-Agent': UA,
+      'Accept': isDoc ? 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8' : '*/*',
+      'Accept-Language': 'ar-EG,ar;q=0.9,en-US;q=0.8,en;q=0.7',
+      'Accept-Encoding': 'gzip, deflate, br',
+      'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
+      'sec-ch-ua-mobile': '?0',
+      'sec-ch-ua-platform': '"Windows"',
+      'Upgrade-Insecure-Requests': '1',
+      'Sec-Fetch-Dest': isDoc ? 'document' : 'empty',
+      'Sec-Fetch-Mode': isDoc ? 'navigate' : 'cors',
+      'Sec-Fetch-Site': 'none',
+      'Sec-Fetch-User': isDoc ? '?1' : undefined,
+      'Referer': ref,
+      'Origin': origin
+    };
+    for (const k of Object.keys(hdrs)) if (hdrs[k] === undefined) delete hdrs[k];
+    const r = await fetch(t.toString(), { headers: hdrs, redirect:'follow' });
     const ct = r.headers.get('content-type') || 'application/octet-stream';
     const buf = Buffer.from(await r.arrayBuffer());
     const isPlaylist = /mpegurl|vnd\.apple/i.test(ct) || buf.slice(0,7).toString() === '#EXTM3U';
