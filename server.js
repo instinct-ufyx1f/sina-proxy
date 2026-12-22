@@ -1,0 +1,39 @@
+const http = require('http');
+const { URL } = require('url');
+
+const PORT = process.env.PORT || 10000;
+const ALLOW = ['embed.vidrift.net','vidrift.net','vidfast.vc','saltmeadow.link','hakunayamata.com','okcdn.ru','ok.ru'];
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+function allowed(h){ h=String(h||'').toLowerCase(); return ALLOW.some(a=> h===a || h.endsWith('.'+a)); }
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+  if (u.pathname === '/' || u.pathname === '/health') { res.writeHead(200,{'content-type':'application/json'}); return res.end('{"ok":true}'); }
+  if (u.pathname !== '/p') { res.writeHead(404); return res.end('not found'); }
+  const target = u.searchParams.get('u');
+  if (!target) { res.writeHead(400); return res.end('missing u'); }
+  let t;
+  try { t = new URL(target); } catch(e){ res.writeHead(400); return res.end('bad u'); }
+  if (t.protocol !== 'https:' || !allowed(t.hostname)) { res.writeHead(403); return res.end('host not allowed: '+t.hostname); }
+  const ref = u.searchParams.get('ref') || 'https://embed.vidrift.net/';
+  let origin = 'https://embed.vidrift.net';
+  try { origin = new URL(ref).origin; } catch(e){}
+  try {
+    const r = await fetch(t.toString(), { headers: { 'User-Agent': UA, 'Accept':'*/*', 'Accept-Language':'en-US,en;q=0.9,ar;q=0.8', 'Referer': ref, 'Origin': origin }, redirect:'follow' });
+    const ct = r.headers.get('content-type') || 'application/octet-stream';
+    const buf = Buffer.from(await r.arrayBuffer());
+    const isPlaylist = /mpegurl|vnd\.apple/i.test(ct) || buf.slice(0,7).toString() === '#EXTM3U';
+    res.writeHead(r.status, { 'content-type': isPlaylist ? 'application/vnd.apple.mpegurl' : ct, 'access-control-allow-origin':'*', 'cache-control': r.ok ? 'public, max-age=60' : 'no-store' });
+    if (isPlaylist) {
+      let s = buf.toString('utf8');
+      s = s.replace(/URI="([^"]+)"/g, (m,p)=>{ try { return 'URI="'+new URL(p,t).toString()+'"'; } catch(e){ return m; } });
+      s = s.split('\n').map(line=>{ const x=line.trim(); if(!x||x.startsWith('#')) return line; try { return new URL(x,t).toString(); } catch(e){ return line; } }).join('\n');
+      return res.end(s);
+    }
+    res.end(buf);
+  } catch(e) {
+    res.writeHead(502, {'content-type':'application/json','access-control-allow-origin':'*'});
+    res.end(JSON.stringify({ error:'upstream failed', detail:String(e && e.message || e) }));
+  }
+}).listen(PORT, () => console.log('listening on '+PORT));
